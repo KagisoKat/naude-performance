@@ -16,6 +16,14 @@ done
 
 printf 'Syntax checks passed for %s scripts.\n' "$count"
 
+printf '\nRunning ShellCheck...\n'
+
+if ! command -v shellcheck >/dev/null 2>&1; then
+  printf 'ShellCheck is required. Install it before running these checks.\n' >&2
+  exit 1
+fi
+
+shellcheck "$script_dir"/*.sh
 printf '\nRunning backup-health tests...\n'
 bash "$script_dir/test-backup-health.sh"
 
