@@ -21,3 +21,18 @@ jobs:
 
       - name: Check Bash scripts and run tests
         run: bash scripts/check-scripts.sh
+
+  powershell-checks:
+    name: Windows PowerShell syntax and backup-health tests
+    runs-on: windows-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check PowerShell scripts and run tests
+        shell: powershell
+        run: .\scripts\check-powershell-scripts.ps1
