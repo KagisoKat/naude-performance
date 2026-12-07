@@ -19,6 +19,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+          shellcheck --version
+
       - name: Check Bash scripts and run tests
         run: bash scripts/check-scripts.sh
 
