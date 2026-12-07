@@ -25,6 +25,31 @@ jobs:
           sudo apt-get install --yes shellcheck
           shellcheck --version
 
+      - name: Install actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=1.7.12
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          release_url="https://github.com/rhysd/actionlint/releases/download/v${version}"
+          download_dir="$(mktemp -d)"
+          trap 'rm -f -- "$download_dir/$archive" "$download_dir/checksums.txt" "$download_dir/actionlint"; rmdir -- "$download_dir"' EXIT
+
+          curl -fL --output "$download_dir/$archive" "$release_url/$archive"
+          curl -fL --output "$download_dir/checksums.txt" "$release_url/actionlint_${version}_checksums.txt"
+
+          expected_hash="$(awk -v archive="$archive" '$2 == archive {print $1}' "$download_dir/checksums.txt")"
+          printf '%s  %s\n' "${expected_hash:?Archive checksum was not found}" "$download_dir/$archive" | sha256sum --check -
+
+          tar -xzf "$download_dir/$archive" -C "$download_dir" actionlint
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 "$download_dir/actionlint" "$HOME/.local/bin/actionlint"
+          printf '%s\n' "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/actionlint" -version
+
+      - name: Validate GitHub Actions workflows
+        run: bash scripts/check-workflows.sh
+
       - name: Check Bash scripts and run tests
         run: bash scripts/check-scripts.sh
 
