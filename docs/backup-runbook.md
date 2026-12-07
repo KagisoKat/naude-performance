@@ -87,3 +87,27 @@ df -h /var/lib/docker
 - Keep database archives out of Git because they contain customer records.
 - Health checks currently log results; automatic failure notifications are not configured.
 - Windows copies protect against loss of the VM volume, but not loss of the entire computer.
+
+## Combined local runtime check
+
+Run inside the Vagrant VM:
+
+```bash
+cd ~/naude
+bash scripts/check-runtime-health.sh
+runtime_status=$?
+printf 'Runtime health exit status: %s\n' "$runtime_status"
+```
+
+The script checks HTTP availability at http://localhost:5000/api/health
+and runs the backup-health check for the development database, naude.
+Both checks are attempted even if the API check fails.
+
+Exit status 0 means both checks passed.
+Exit status 1 means at least one check failed; inspect the preceding output.
+
+This check does not directly query PostgreSQL, validate the API response
+body, or test every application feature.
+
+Run it manually in the VM. Do not execute it in GitHub CI, where the
+local development API and backup files are unavailable.
