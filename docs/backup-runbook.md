@@ -99,15 +99,18 @@ runtime_status=$?
 printf 'Runtime health exit status: %s\n' "$runtime_status"
 ```
 
-The script checks HTTP availability at http://localhost:5000/api/health
-and runs the backup-health check for the development database, naude.
-Both checks are attempted even if the API check fails.
+The script checks HTTP availability at http://localhost:5000/api/health,
+requires a JSON object containing "status": "success", and runs the
+backup-health check for the development database, naude.
+
+Python 3 is required to validate the JSON response.
+Both checks are attempted after an API HTTP or JSON-validation failure.
 
 Exit status 0 means both checks passed.
-Exit status 1 means at least one check failed; inspect the preceding output.
+Exit status 1 means a check failed or a required dependency was unavailable;
+inspect the preceding output.
 
-This check does not directly query PostgreSQL, validate the API response
-body, or test every application feature.
+This check does not directly query PostgreSQL or test every application feature.
 
 Run it manually in the VM. Do not execute it in GitHub CI, where the
 local development API and backup files are unavailable.
