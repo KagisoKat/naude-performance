@@ -27,4 +27,7 @@ shellcheck "$script_dir"/*.sh
 printf '\nRunning backup-health tests...\n'
 bash "$script_dir/test-backup-health.sh"
 
+printf '\nRunning runtime-health tests...\n'
+bash "$script_dir/test-runtime-health.sh"
+
 printf '\nAll script checks passed.\n'
