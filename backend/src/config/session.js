@@ -4,7 +4,7 @@ import connectPgSimple from "connect-pg-simple";
 import pool from "./db.js";
 
 const PgSession = connectPgSimple(session);
-
+const sessionStores = new Set();
 export function createSessionMiddleware() {
   const secret = process.env.SESSION_SECRET;
 
@@ -21,7 +21,7 @@ export function createSessionMiddleware() {
     tableName: "user_sessions",
     createTableIfMissing: false
   });
-
+  sessionStores.add(store);
   return session({
     name: "naude.sid",
     store,
@@ -36,4 +36,10 @@ export function createSessionMiddleware() {
       path: "/"
     }
   });
+}
+export async function closeSessionStores() {
+  for (const store of sessionStores) {
+    await store.close();
+    sessionStores.delete(store);
+  }
 }
