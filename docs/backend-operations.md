@@ -1,0 +1,122 @@
+# Backend operations
+
+Run these commands inside the Vagrant VM, from ~/naude.
+
+## Inspect services
+
+```bash
+docker compose ps
+docker compose logs --since 10m --timestamps backend
+```
+
+A running container is not necessarily healthy.
+The backend Docker health check checks API liveness.
+
+## Start services
+
+```bash
+docker compose up -d
+```
+
+This starts services in the background. PostgreSQL must pass its configured
+health check before Compose starts the backend.
+
+## Check liveness and readiness
+
+```bash
+curl --fail --silent --show-error --max-time 5 \
+  --write-out '\nHTTP status: %{http_code}\n' \
+  http://localhost:5000/api/health
+```
+
+Liveness checks whether the API responds with its expected health status.
+
+```bash
+curl --fail --silent --show-error --max-time 5 \
+  --write-out '\nHTTP status: %{http_code}\n' \
+  http://localhost:5000/api/ready
+```
+
+Readiness executes a read-only database query.
+HTTP 200 means the query succeeded.
+HTTP 503 means the readiness check failed.
+
+Readiness does not prove schema completeness or every application feature.
+
+## Apply backend changes
+
+Source files are mounted into the development container.
+Automatic watch mode is disabled.
+
+After changing backend source code:
+
+```bash
+docker compose restart backend
+```
+
+After changing the Dockerfile or image contents:
+
+```bash
+docker compose up -d --build --no-deps backend
+```
+
+After changing backend environment variables or service settings in Compose:
+
+```bash
+docker compose up -d --no-deps --force-recreate backend
+```
+
+These operations briefly interrupt the API.
+
+Restarting does not apply changed Compose settings.
+Rebuilding the image does not replace dependencies already stored in the
+existing /app/node_modules volume; dependency updates need separate handling.
+
+## Stop and start the backend
+
+Stop only the backend:
+
+```bash
+docker compose stop backend
+```
+
+The backend handles SIGTERM by:
+1. Stopping new HTTP connections.
+2. Waiting for active requests to finish.
+3. Stopping session-store background cleanup.
+4. Closing the shared PostgreSQL pool.
+5. Exiting.
+
+The application enforces a 15-second shutdown deadline.
+Compose allows 20 seconds before forcibly terminating the container.
+
+Inspect shutdown evidence before starting it again:
+
+```bash
+docker compose logs --tail 30 backend
+docker inspect naude-backend --format 'ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}'
+```
+
+A successful shutdown logs "Graceful shutdown complete" and exits with code 0.
+Closing the database pool does not delete database records.
+
+Start the existing backend container again:
+
+```bash
+docker compose start backend
+```
+
+## Verify after a change
+
+```bash
+docker compose ps
+docker compose exec -T backend node scripts/healthcheck.js
+curl --fail --silent --show-error --max-time 5 \
+  --write-out '\nHTTP status: %{http_code}\n' \
+  http://localhost:5000/api/ready
+```
+
+Docker health may initially show "starting".
+Confirm it becomes "healthy" and readiness returns HTTP 200.
+
+An unhealthy Docker health status does not automatically restart the container.
