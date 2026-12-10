@@ -1,4 +1,4 @@
-
+import { createReadinessHandler } from "./controllers/readinessController.js";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
@@ -20,6 +20,7 @@ app.use(cors({
 
 // Limit the size of incoming JSON request bodies.
 app.use(express.json({ limit: "16kb" }));
+app.get("/api/ready", createReadinessHandler());
 app.use(createSessionMiddleware());
 app.get("/api/health", (req, res) => {
     res.status(200).json({
