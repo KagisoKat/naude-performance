@@ -120,3 +120,36 @@ Docker health may initially show "starting".
 Confirm it becomes "healthy" and readiness returns HTTP 200.
 
 An unhealthy Docker health status does not automatically restart the container.
+
+## Troubleshoot an unhealthy backend
+
+1. Record the time and failing command's output.
+2. Inspect container state and recent logs before restarting.
+3. Compare liveness and readiness.
+4. Correct the identified cause.
+5. Verify health and readiness again.
+
+```bash
+docker compose ps
+docker compose logs --since 10m --timestamps backend
+docker inspect naude-backend --format '{{json .State.Health}}'
+```
+
+Interpret the results:
+
+- Liveness passes but readiness fails: the API responds, but its database
+  readiness query failed or timed out.
+- Both fail: investigate backend startup, networking, and application errors.
+- Docker reports healthy but readiness fails: Docker checks liveness only.
+
+When database readiness fails, inspect PostgreSQL logs:
+
+```bash
+docker compose logs --since 10m --timestamps db
+```
+
+Review logs for sensitive information before sharing them.
+
+Do not delete database volumes to fix an application health failure.
+Do not use docker compose down -v as a routine troubleshooting step.
+See docs/backup-runbook.md for backup checks and restore precautions.
