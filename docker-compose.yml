@@ -44,10 +44,10 @@ services:
       - "5000:5000"
 
     volumes:
-      - ./backend/src:/app/src
-      - ./backend/test:/app/test
-      - ./backend/db:/app/db
-      - ./backend/scripts:/app/scripts
+      - ./backend/src:/app/src:ro
+      - ./backend/test:/app/test:ro
+      - ./backend/db:/app/db:ro
+      - ./backend/scripts:/app/scripts:ro
 
     depends_on:
       db:
