@@ -69,8 +69,18 @@ docker compose up -d --no-deps --force-recreate backend
 These operations briefly interrupt the API.
 
 Restarting does not apply changed Compose settings.
-Rebuilding the image does not replace dependencies already stored in the
-existing /app/node_modules volume; dependency updates need separate handling.
+Backend dependencies and package manifests come from the image.
+Only src, test, db, and scripts are mounted from the development checkout.
+
+After changing backend/package.json or backend/package-lock.json,
+rebuild and recreate the backend:
+
+```bash
+docker compose up -d --build --no-deps --force-recreate backend
+```
+
+Verify installed dependencies, API health, and database readiness afterward.
+A restart alone does not apply dependency-manifest changes.
 
 ## Stop and start the backend
 

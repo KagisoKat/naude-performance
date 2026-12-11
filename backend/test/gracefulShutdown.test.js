@@ -61,6 +61,11 @@ async function waitFor(state, predicate, timeoutMs = 5000) {
 
 async function exerciseShutdown(delayMs, expectDeadline) {
   const state = startFixture(delayMs);
+  let phase = "waiting for the fixture to start";
+  const diagnostic = setTimeout(() => {
+    console.error(`Shutdown test is still ${phase}. Child output:\n${state.output}`);
+  }, 25_000);
+  diagnostic.unref();
 
   try {
     await waitFor(state, () => /TEST_PORT=\d+/.test(state.output));
@@ -78,15 +83,18 @@ async function exerciseShutdown(delayMs, expectDeadline) {
       })
     ).catch((error) => ({ error }));
 
+    phase = "waiting for the request to start";
     await waitFor(state, () =>
       state.output.includes("TEST_REQUEST_STARTED")
     );
 
     assert.equal(state.child.kill("SIGTERM"), true);
 
+    phase = "waiting for the child process to close";
     await waitFor(state, () => state.ended, 20_000);
 
     const result = await state.closed;
+    phase = "waiting for the HTTP request to settle";
     const response = await request;
 
     assert.equal(result.error, undefined, state.output);
@@ -126,11 +134,16 @@ async function exerciseShutdown(delayMs, expectDeadline) {
       }
     }
   } finally {
+    phase = "cleaning up the child process";
     if (!state.ended) {
       state.child.kill("SIGKILL");
     }
 
-    await state.closed;
+    try {
+      await state.closed;
+    } finally {
+      clearTimeout(diagnostic);
+    }
   }
 }
 
