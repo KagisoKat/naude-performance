@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -32,14 +33,18 @@ function startFixture(delayMs) {
     state.output += chunk.toString();
   });
 
-  state.closed = new Promise((resolve) => {
+  // Process exit and stdio closure are separate events. Wait for the process,
+  // rather than allowing an open output stream to block cleanup indefinitely.
+  state.exited = new Promise((resolve) => {
     child.once("error", (error) => {
+      state.ended = true;
       state.result = { error };
+      resolve(state.result);
     });
 
-    child.once("close", (code, signal) => {
+    child.once("exit", (code, signal) => {
       state.ended = true;
-      state.result = { ...state.result, code, signal };
+      state.result = { code, signal };
       resolve(state.result);
     });
   });
@@ -59,8 +64,36 @@ async function waitFor(state, predicate, timeoutMs = 5000) {
   }
 }
 
+function startRequest(port) {
+  let request;
+  let deadline;
+
+  const result = new Promise((resolve) => {
+    request = http.get({
+      hostname: "127.0.0.1",
+      port,
+      path: "/__shutdown_test",
+      agent: false
+    }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { body += chunk; });
+      response.on("end", () => resolve({ status: response.statusCode, body }));
+      response.on("error", (error) => resolve({ error }));
+      response.on("aborted", () => resolve({ error: new Error("Response aborted") }));
+    });
+
+    request.on("error", (error) => resolve({ error }));
+    deadline = setTimeout(() => {
+      request.destroy(new Error("Test request deadline exceeded"));
+    }, 20_000);
+  }).finally(() => clearTimeout(deadline));
+
+  return { result, destroy: () => request.destroy() };
+}
 async function exerciseShutdown(delayMs, expectDeadline) {
   const state = startFixture(delayMs);
+  let request;
   let phase = "waiting for the fixture to start";
   const diagnostic = setTimeout(() => {
     console.error(`Shutdown test is still ${phase}. Child output:\n${state.output}`);
@@ -72,16 +105,7 @@ async function exerciseShutdown(delayMs, expectDeadline) {
 
     const port = state.output.match(/TEST_PORT=(\d+)/)[1];
 
-    // Capture rejection immediately so an interrupted request is handled.
-    const request = fetch(
-      `http://127.0.0.1:${port}/__shutdown_test`,
-      { signal: AbortSignal.timeout(20_000) }
-    ).then(
-      async (response) => ({
-        status: response.status,
-        body: await response.text()
-      })
-    ).catch((error) => ({ error }));
+    request = startRequest(port);
 
     phase = "waiting for the request to start";
     await waitFor(state, () =>
@@ -90,12 +114,12 @@ async function exerciseShutdown(delayMs, expectDeadline) {
 
     assert.equal(state.child.kill("SIGTERM"), true);
 
-    phase = "waiting for the child process to close";
+    phase = "waiting for the child process to exit";
     await waitFor(state, () => state.ended, 20_000);
 
-    const result = await state.closed;
+    const result = await state.exited;
     phase = "waiting for the HTTP request to settle";
-    const response = await request;
+    const response = await request.result;
 
     assert.equal(result.error, undefined, state.output);
     assert.equal(result.signal, null, state.output);
@@ -135,14 +159,27 @@ async function exerciseShutdown(delayMs, expectDeadline) {
     }
   } finally {
     phase = "cleaning up the child process";
-    if (!state.ended) {
-      state.child.kill("SIGKILL");
-    }
+    request?.destroy();
+    let cleanupDeadline;
 
     try {
-      await state.closed;
+      if (!state.ended) {
+        state.child.kill("SIGKILL");
+      }
+
+      await Promise.race([
+        state.exited,
+        new Promise((resolve, reject) => {
+          cleanupDeadline = setTimeout(() => {
+            reject(new Error(`Test child did not exit during cleanup:\n${state.output}`));
+          }, 2000);
+        })
+      ]);
     } finally {
+      clearTimeout(cleanupDeadline);
       clearTimeout(diagnostic);
+      state.child.stdout.destroy();
+      state.child.stderr.destroy();
     }
   }
 }
